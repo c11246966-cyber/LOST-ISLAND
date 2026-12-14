@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LOST WORLD: THE LAST EXPLORER — 8D Single-File Edition</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #090d11; color: #f5f5f4; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    #gl-wrap { position: fixed; inset: 0; touch-action: none; }
+    #fx-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 4; width: 100%; height: 100%; }
+    #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 5; transition: opacity 120ms ease; }
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; }
+    .panel { pointer-events: auto; background: rgba(13, 18, 23, 0.9); border: 1px solid rgba(120, 113, 108, 0.45); border-radius: 12px; padding: 10px 14px; box-shadow: 0 12px 30px rgba(0,0,0,0.45); }
+    .top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .bar-bg { width: 190px; height: 8px; background: #292524; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+    .bar-hp { height: 100%; background: linear-gradient(90deg, #dc2626, #fb7185); transition: width 120ms; }
+    .bar-st { height: 100%; background: linear-gradient(90deg, #d97706, #facc15); transition: width 80ms; }
+    .btn { pointer-events: auto; background: #1c1917; color: #e7e5e4; border: 1px solid #44403c; border-radius: 8px; padding: 7px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn:hover { border-color: #f59e0b; color: #fcd34d; }
+    .btn.active { background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; color: #fcd34d; }
+    .btn-primary { background: #f59e0b; color: #0c0a09; border: none; font-weight: 800; padding: 12px 24px; font-size: 14px; border-radius: 10px; cursor: pointer; }
+    .btn-primary:hover { background: #fbbf24; }
+    #menu { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 30% 30%, #1c242b, #090d11 75%); padding: 24px; }
+    #menu-card { max-width: 580px; width: 100%; background: rgba(15, 20, 26, 0.96); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 16px; padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.7); }
+    .world-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin: 16px 0; }
+    #toast { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 25; background: rgba(17,24,39,0.94); border: 1px solid rgba(245,158,11,0.5); color: #fde68a; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; opacity: 0; transition: opacity 200ms; pointer-events: none; }
+    #touch-controls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 15; }
+    #joy-zone { position: fixed; left: 20px; bottom: 24px; width: 124px; height: 124px; border-radius: 50%; background: rgba(15,23,42,0.45); border: 2px solid rgba(255,255,255,0.2); pointer-events: auto; touch-action: none; }
+    #joy-knob { position: absolute; left: 40px; top: 40px; width: 44px; height: 44px; border-radius: 50%; background: rgba(245,158,11,0.85); }
+    .touch-btns { position: fixed; right: 20px; bottom: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; pointer-events: auto; }
+    .t-btn { width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); background: rgba(15,23,42,0.75); color: #f5f5f4; font-weight: 700; font-size: 11px; }
+    @media (pointer: coarse) { #touch-controls { display: block; } #pc-hint { display: none; } }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.170.0"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="gl-wrap"></div>
+  <canvas id="fx-canvas"></canvas>
+  <div id="vignette"></div>
+  <div id="toast"></div>
+
+  <div id="hud" style="display:none;">
+    <div class="top-row">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;gap:16px;font-size:12px;">
+          <strong id="hud-world" style="color:#fcd34d;">Mystery Jungle</strong>
+          <span id="hud-score" style="color:#a8a29e;">0 Gold · 0 Relics</span>
+        </div>
+        <div class="bar-bg"><div id="hp-bar" class="bar-hp" style="width:100%;"></div></div>
+        <div class="bar-bg" style="height:6px;"><div id="st-bar" class="bar-st" style="width:100%;"></div></div>
+      </div>
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;pointer-events:auto;">
+        <button id="btn-8d" class="btn active">8D Audio: ON</button>
+        <button id="btn-world" class="btn">Switch Realm</button>
+        <button id="btn-menu" class="btn">Menu</button>
+      </div>
+    </div>
+
+    <div id="pc-hint" class="panel" style="align-self:center;font-size:11px;color:#d6d3d1;">
+      WASD Move · Space Jump · Shift Sprint · Drag Mouse Camera · Click / F Attack · E Collect/Heal
+    </div>
+  </div>
+
+  <div id="touch-controls">
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <div class="touch-btns">
+      <button class="t-btn" id="t-jump">JUMP</button>
+      <button class="t-btn" id="t-atk" style="background:rgba(217,119,6,0.8);color:#090d11;">SLASH</button>
+      <button class="t-btn" id="t-sprint">SPRINT</button>
+      <button class="t-btn" id="t-heal">HEAL</button>
+    </div>
+  </div>
+
+  <div id="menu">
+    <div id="menu-card">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;color:#f59e0b;text-transform:uppercase;">8D Spatial Standalone Edition</div>
+      <h1 style="font-size:28px;font-weight:800;margin-top:6px;line-height:1.15;">LOST WORLD: THE LAST EXPLORER</h1>
+      <p style="margin-top:10px;font-size:13px;color:#a8a29e;line-height:1.5;">
+        Single-file 8D open-world adventure featuring 360° binaural stereo-panned soundscapes, dynamic camera banking &amp; shake, radial speed lines, five explorable worlds, treasure hunting, and combat. Best experienced with headphones.
+      </p>
+      <div class="world-grid" id="world-picker"></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+        <button id="btn-start" class="btn-primary">Launch 8D World</button>
+        <span id="save-stats" style="font-size:12px;color:#a8a29e;"></span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const WORLDS = [
+      { id: 'jungle', name: 'Mystery Jungle', sky: 0x3b7a6c, fog: 0x2d5e54, ground: 0x2a4d24, water: 0x0e7490, tree: 0x1e5631, accent: 0xfbbf24, scale: [220, 261.63, 293.66, 329.63, 392, 440] },
+      { id: 'desert', name: 'Lost Desert', sky: 0xd99b52, fog: 0xc98842, ground: 0xc28a49, water: 0x0284c7, tree: 0x4d7c0f, accent: 0xf59e0b, scale: [220, 233.08, 293.66, 329.63, 349.23, 440] },
+      { id: 'frozen', name: 'Frozen Kingdom', sky: 0x8db4d4, fog: 0xa6c4de, ground: 0xdbeafe, water: 0x38bdf8, tree: 0x64748b, accent: 0x38bdf8, scale: [246.94, 293.66, 329.63, 369.99, 440, 493.88] },
+      { id: 'ocean', name: 'Deep Ocean', sky: 0x083344, fog: 0x0b4354, ground: 0x164e63, water: 0x06b6d4, tree: 0x14b8a6, accent: 0x22d3ee, scale: [196, 246.94, 293.66, 329.63, 392, 493.88] },
+      { id: 'dark', name: 'Dark Kingdom', sky: 0x2a1414, fog: 0x1e0e0e, ground: 0x24191c, water: 0xea580c, tree: 0x3f2321, accent: 0xf97316, scale: [146.83, 155.56, 196, 220, 233.08, 293.66] },
+    ];
+
+    const SAVE_KEY = 'lost_world_8d_singlefile_v1';
+    const save = JSON.parse(localStorage.getItem(SAVE_KEY) || '{"gold":0,"relics":0,"worldIdx":0}');
+    let worldIdx = save.worldIdx || 0;
+    let eightD = true;
+    let playing = false;
+
+    // 8D Binaural Audio Engine
+    class Spatial8DAudio {
+      constructor() {
+        this.ctx = null;
+        this.musicPan = null;
+        this.master = null;
+        this.step = 0;
+        this.timer = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          this.master = this.ctx.createGain();
+          this.master.gain.value = 0.55;
+          this.musicPan = this.ctx.createStereoPanner();
+          const dL = this.ctx.createDelay(0.4), dR = this.ctx.createDelay(0.4);
+          dL.delayTime.value = 0.045; dR.delayTime.value = 0.075;
+          const wet = this.ctx.createGain(); wet.gain.value = 0.25;
+          const merge = this.ctx.createChannelMerger(2);
+          dL.connect(merge, 0, 0); dR.connect(merge, 0, 1);
+          merge.connect(wet); wet.connect(this.master);
+          this.musicPan.connect(this.master);
+          this.musicPan.connect(dL);
+          this.musicPan.connect(dR);
+          this.master.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.timer) {
+          this.timer = setInterval(() => this.tickMusic(), 1150);
+        }
+      }
+      setPan(pan) {
+        if (this.musicPan && this.ctx) {
+          this.musicPan.pan.setTargetAtTime(eightD ? pan : 0, this.ctx.currentTime, 0.06);
+        }
+      }
+      tickMusic() {
+        if (!playing || !this.ctx || !this.musicPan) return;
+        const now = this.ctx.currentTime;
+        const scale = WORLDS[worldIdx].scale;
+        const freq = scale[(this.step * 2 + (this.step % 3)) % scale.length];
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = worldIdx === 3 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.14, now + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+        osc.connect(g); g.connect(this.musicPan);
+        osc.start(now); osc.stop(now + 1.35);
+        this.step++;
+      }
+      sfx(freq, endFreq, dur, pan = 0, type = 'triangle') {
+        if (!this.ctx || !this.master) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const p = this.ctx.createStereoPanner();
+        p.pan.setValueAtTime(eightD ? Math.max(-1, Math.min(1, pan)) : 0, now);
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), now + dur);
+        g.gain.setValueAtTime(0.22, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(p); p.connect(this.master);
+        osc.start(now); osc.stop(now + dur + 0.02);
+      }
+    }
+    const audio = new Spatial8DAudio();
+
+    // Three.js Scene Setup
+    const wrap = document.getElementById('gl-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 260);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 0.8);
+    const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
+    sun.position.set(28, 42, 24);
+    sun.castShadow = true;
+    scene.add(hemi, sun);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // Explorer Character
+    const player = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.28), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.75 }));
+    body.position.y = 1.05; body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), new THREE.MeshStandardMaterial({ color: 0xe0ac8b }));
+    head.position.y = 1.56; head.castShadow = true;
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+    hat.position.y = 1.7;
+    const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.45, 4, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    legL.position.set(-0.14, 0.45, 0);
+    const legR = legL.clone(); legR.position.x = 0.14;
+    const slashArc = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.4, 20, 1, -1, 2), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }));
+    slashArc.rotation.x = Math.PI / 2; slashArc.position.set(0, 1.0, 0.4); slashArc.visible = false;
+    player.add(body, head, hat, legL, legR, slashArc);
+    scene.add(player);
+
+    const coins = [], enemies = [];
+    function terrainY(x, z) {
+      return Math.sin(x * 0.06) * Math.cos(z * 0.06) * 2.2 + Math.sin(x * 0.14 + z * 0.11) * 0.45;
+    }
+
+    function buildWorld() {
+      const w = WORLDS[worldIdx];
+      scene.background = new THREE.Color(w.sky);
+      scene.fog = new THREE.FogExp2(w.fog, 0.015);
+      while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
+      coins.length = 0; enemies.length = 0;
+
+      const tGeo = new THREE.PlaneGeometry(160, 160, 48, 48);
+      tGeo.rotateX(-Math.PI / 2);
+      const pos = tGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) pos.setY(i, terrainY(pos.getX(i), pos.getZ(i)));
+      tGeo.computeVertexNormals();
+      const terrain = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ color: w.ground, roughness: 0.88 }));
+      terrain.receiveShadow = true;
+      worldGroup.add(terrain);
+
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({ color: w.water, transparent: true, opacity: 0.72, roughness: 0.15 }));
+      water.rotation.x = -Math.PI / 2; water.position.y = -0.85;
+      worldGroup.add(water);
+
+      // Temple Monument
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 14), new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85 }));
+      temple.position.set(0, terrainY(0, -38) + 2, -38); temple.castShadow = true; temple.receiveShadow = true;
+      worldGroup.add(temple);
+
+      // Trees & Crystals
+      for (let i = 0; i < 42; i++) {
+        const a = i * 2.4, r = 14 + (i % 6) * 9;
+        const tx = Math.cos(a) * r, tz = Math.sin(a) * r - 6;
+        const ty = terrainY(tx, tz);
+        if (ty < -0.5) continue;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+        trunk.position.set(tx, ty + 1.5, tz); trunk.castShadow = true;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7, 0), new THREE.MeshStandardMaterial({ color: w.tree, roughness: 0.8 }));
+        crown.position.set(tx, ty + 3.6, tz); crown.castShadow = true;
+        worldGroup.add(trunk, crown);
+      }
+
+      // Collectible Gold & Relics
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, r = 10 + (i % 4) * 8;
+        const cx = Math.cos(a) * r, cz = Math.sin(a) * r - 8;
+        const isRelic = i % 4 === 0;
+        const m = new THREE.Mesh(
+          isRelic ? new THREE.OctahedronGeometry(0.55) : new THREE.CylinderGeometry(0.4, 0.4, 0.12, 12),
+          new THREE.MeshStandardMaterial({ color: isRelic ? 0x22d3ee : 0xfbbf24, emissive: isRelic ? 0x0891b2 : 0xd97706, emissiveIntensity: 0.6 })
+        );
+        m.position.set(cx, terrainY(cx, cz) + 1.1, cz);
+        worldGroup.add(m);
+        coins.push({ mesh: m, isRelic, got: false });
+      }
+
+      // Enemies
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.1, r = 18 + (i % 3) * 8;
+        const ex = Math.cos(a) * r, ez = Math.sin(a) * r - 12;
+        const g = new THREE.Group();
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.1, 0.6), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        b.position.y = 0.7; b.castShadow = true;
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), new THREE.MeshStandardMaterial({ color: w.accent, emissive: w.accent, emissiveIntensity: 1.5 }));
+        core.position.set(0, 0.8, 0.32);
+        g.add(b, core);
+        g.position.set(ex, terrainY(ex, ez), ez);
+        worldGroup.add(g);
+        enemies.push({ mesh: g, hp: 60, alive: true, cd: 0, home: new THREE.Vector3(ex, 0, ez) });
+      }
+
+      document.getElementById('hud-world').textContent = w.name;
+      player.position.set(0, terrainY(0, 18), 18);
+    }
+
+    // Input & State
+    const keys = {};
+    let yaw = Math.PI, pitch = 0.32, dragging = false, lx = 0, ly = 0, dragDist = 0;
+    let vy = 0, hp = 100, stamina = 100, atkTimer = 0, shake = 0, hitVignette = 0;
+    let joyX = 0, joyY = 0, tSprint = false;
+
+    window.addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyF') doAttack(); if (e.code === 'KeyE') doHeal(); });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; dragDist = 0; lx = e.clientX; ly = e.clientY; audio.init(); });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || !playing) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      dragDist += Math.hypot(dx, dy);
+      yaw -= dx * 0.005;
+      pitch = Math.max(-0.15, Math.min(1.05, pitch + dy * 0.004));
+      lx = e.clientX; ly = e.clientY;
+    });
+    renderer.domElement.addEventListener('click', () => { if (playing && dragDist < 8) doAttack(); });
+
+    // Mobile Touch Joystick
+    const joyZone = document.getElementById('joy-zone');
+    const joyKnob = document.getElementById('joy-knob');
+    joyZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const r = joyZone.getBoundingClientRect();
+      const t = e.touches[0];
+      const dx = (t.clientX - (r.left + r.width / 2)) / 42;
+      const dy = (t.clientY - (r.top + r.height / 2)) / 42;
+      const mag = Math.min(1, Math.hypot(dx, dy));
+      const ang = Math.atan2(dy, dx);
+      joyX = Math.cos(ang) * mag; joyY = -Math.sin(ang) * mag;
+      joyKnob.style.transform = `translate(${joyX * 32}px, ${-joyY * 32}px)`;
+    }, { passive: false });
+    joyZone.addEventListener('touchend', () => { joyX = 0; joyY = 0; joyKnob.style.transform = ''; });
+    document.getElementById('t-jump').addEventListener('touchstart', () => { keys['Space'] = true; });
+    document.getElementById('t-jump').addEventListener('touchend', () => { keys['Space'] = false; });
+    document.getElementById('t-atk').addEventListener('touchstart', () => doAttack());
+    document.getElementById('t-sprint').addEventListener('touchstart', () => { tSprint = true; });
+    document.getElementById('t-sprint').addEventListener('touchend', () => { tSprint = false; });
+    document.getElementById('t-heal').addEventListener('touchstart', () => doHeal());
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.opacity = '1';
+      clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+    }
+
+    function doHeal() {
+      if (!playing || hp >= 100) return;
+      hp = Math.min(100, hp + 35);
+      audio.sfx(520, 880, 0.22);
+      toast('Medkit applied (+35 HP)');
+    }
+
+    function doAttack() {
+      if (!playing || atkTimer > 0) return;
+      atkTimer = 0.32;
+      audio.sfx(420, 140, 0.14, 0, 'sawtooth');
+      shake = Math.max(shake, 0.22);
+      for (const e of enemies) {
+        if (!e.alive) continue;
+        const d = e.mesh.position.distanceTo(player.position);
+        if (d < 3.4) {
+          e.hp -= 30;
+          const dx = e.mesh.position.x - player.position.x, dz = e.mesh.position.z - player.position.z;
+          const pan = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(1, d);
+          audio.sfx(180, 65, 0.14, pan, 'square');
+          if (e.hp <= 0) {
+            e.alive = false; e.mesh.visible = false;
+            save.gold += 25; persist();
+            toast('Enemy defeated (+25 Gold)');
+          }
+        }
+      }
+    }
+
+    function persist() {
+      save.worldIdx = worldIdx;
+      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+      document.getElementById('hud-score').textContent = `${save.gold} Gold · ${save.relics} Relics`;
+      document.getElementById('save-stats').textContent = `Saved: ${save.gold} Gold · ${save.relics} Relics`;
+    }
+
+    // World Picker & Menu UI
+    const picker = document.getElementById('world-picker');
+    WORLDS.forEach((w, idx) => {
+      const b = document.createElement('button');
+      b.className = 'btn' + (idx === worldIdx ? ' active' : '');
+      b.textContent = w.name;
+      b.onclick = () => {
+        worldIdx = idx;
+        [...picker.children].forEach((c, i) => c.classList.toggle('active', i === idx));
+        if (playing) buildWorld();
+      };
+      picker.appendChild(b);
+    });
+
+    document.getElementById('btn-start').onclick = () => {
+      audio.init();
+      playing = true;
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+      buildWorld();
+      persist();
+    };
+    document.getElementById('btn-menu').onclick = () => {
+      playing = false;
+      document.getElementById('menu').style.display = 'flex';
+      document.getElementById('hud').style.display = 'none';
+    };
+    document.getElementById('btn-world').onclick = () => {
+      worldIdx = (worldIdx + 1) % WORLDS.length;
+      buildWorld();
+      persist();
+      toast('Entered ' + WORLDS[worldIdx].name);
+    };
+    document.getElementById('btn-8d').onclick = (e) => {
+      eightD = !eightD;
+      e.target.textContent = eightD ? '8D Audio: ON' : '8D Audio: OFF';
+      e.target.classList.toggle('active', eightD);
+    };
+
+    // Main 8D Render Loop
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const vigEl = document.getElementById('vignette');
+    const clock = new THREE.Clock();
+
+    function resize() {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      fxCanvas.width = Math.floor(window.innerWidth * 0.5);
+      fxCanvas.height = Math.floor(window.innerHeight * 0.5);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+    persist();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
+
+      if (playing) {
+        audio.setPan(Math.sin(t * 0.45) * 0.9);
+        const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) + joyY;
+        const str = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + joyX;
+        const fVec = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const rVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3().addScaledVector(fVec, fwd).addScaledVector(rVec, str);
+        const moving = move.length() > 0.05;
+        if (moving) move.normalize();
+        const sprint = (keys['ShiftLeft'] || keys['ShiftRight'] || tSprint) && moving && stamina > 2;
+        stamina = sprint ? Math.max(0, stamina - 20 * dt) : Math.min(100, stamina + 15 * dt);
+
+        const spd = sprint ? 12.5 : 7.8;
+        player.position.x = Math.max(-72, Math.min(72, player.position.x + move.x * spd * dt));
+        player.position.z = Math.max(-72, Math.min(72, player.position.z + move.z * spd * dt));
+        if (moving) player.rotation.y = Math.atan2(-move.x, -move.z);
+
+        const floorY = terrainY(player.position.x, player.position.z);
+        if (keys['Space'] && player.position.y <= floorY + 0.08) {
+          vy = 9.2;
+          audio.sfx(190, 440, 0.16);
+        }
+        vy -= 22 * dt;
+        player.position.y += vy * dt;
+        if (player.position.y <= floorY) { player.position.y = floorY; vy = 0; }
+
+        // Leg & Slash Animation
+        const swing = moving ? Math.sin(t * (sprint ? 14 : 9)) * 0.75 : 0;
+        legL.rotation.x = swing; legR.rotation.x = -swing;
+        atkTimer = Math.max(0, atkTimer - dt);
+        slashArc.visible = atkTimer > 0;
+        if (atkTimer > 0) slashArc.rotation.z = -1 + (1 - atkTimer / 0.32) * 2.2;
+
+        // Collectibles
+        for (const c of coins) {
+          if (c.got) continue;
+          c.mesh.rotation.y += dt * 2.4;
+          if (c.mesh.position.distanceTo(player.position) < 1.8) {
+            c.got = true; c.mesh.visible = false;
+            if (c.isRelic) { save.relics++; audio.sfx(780, 1560, 0.22); }
+            else { save.gold += 10; audio.sfx(880, 1320, 0.14); }
+            persist();
+          }
+        }
+
+        // Enemy AI
+        for (const e of enemies) {
+          if (!e.alive) continue;
+          e.cd = Math.max(0, e.cd - dt);
+          const dist = e.mesh.position.distanceTo(player.position);
+          if (dist < 16 && dist > 1.9) {
+            const dir = player.position.clone().sub(e.mesh.position).setY(0).normalize();
+            e.mesh.position.addScaledVector(dir, 4.2 * dt);
+            e.mesh.lookAt(player.position.x, e.mesh.position.y, player.position.z);
+          } else if (dist <= 1.9 && e.cd <= 0) {
+            e.cd = 1.3; hp = Math.max(0, hp - 12);
+            shake = 0.4; hitVignette = 1;
+            audio.sfx(140, 55, 0.22, 0, 'sawtooth');
+            if (hp <= 0) { hp = 100; player.position.set(0, terrainY(0, 18), 18); toast('Respawned at Camp!'); }
+          }
+          e.mesh.position.y = terrainY(e.mesh.position.x, e.mesh.position.z);
+        }
+
+        // 8D Camera Dynamics + Shake + Banking
+        shake = Math.max(0, shake - dt * 2);
+        hitVignette = Math.max(0, hitVignette - dt * 2.4);
+        const sx = eightD ? Math.sin(t * 50) * shake * 0.45 : 0;
+        const sy = eightD ? Math.cos(t * 57) * shake * 0.45 : 0;
+        const distCam = 7.4;
+        const cx = player.position.x + Math.sin(yaw) * Math.cos(pitch) * distCam + sx;
+        const cz = player.position.z + Math.cos(yaw) * Math.cos(pitch) * distCam;
+        const cy = Math.max(terrainY(cx, cz) + 0.8, player.position.y + Math.sin(pitch) * distCam + 1.8 + sy);
+        camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.18);
+        camera.lookAt(player.position.x, player.position.y + 1.3, player.position.z);
+        if (eightD) camera.rotateZ(-str * (sprint ? 0.032 : 0.014));
+        camera.fov = THREE.MathUtils.lerp(camera.fov, sprint && eightD ? 68 : 60, 0.12);
+        camera.updateProjectionMatrix();
+
+        // 8D Speedlines FX
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        if (eightD && sprint) {
+          const w = fxCanvas.width, h = fxCanvas.height, mx = w / 2, my = h / 2, mr = Math.hypot(mx, my);
+          fxCtx.strokeStyle = 'rgba(254, 243, 199, 0.32)';
+          fxCtx.lineWidth = 1.5;
+          for (let i = 0; i < 20; i++) {
+            const a = (i / 20) * Math.PI * 2;
+            const r1 = mr * (0.6 + ((t * 3 + i * 0.2) % 0.2));
+            fxCtx.beginPath();
+            fxCtx.moveTo(mx + Math.cos(a) * r1, my + Math.sin(a) * r1);
+            fxCtx.lineTo(mx + Math.cos(a) * mr, my + Math.sin(a) * mr);
+            fxCtx.stroke();
+          }
+        }
+        vigEl.style.background = `radial-gradient(circle, transparent 52%, rgba(220,38,38,${hitVignette * 0.7}) 100%)`;
+        document.getElementById('hp-bar').style.width = hp + '%';
+        document.getElementById('st-bar').style.width = stamina + '%';
+      }
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

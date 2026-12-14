@@ -1,0 +1,6 @@
+{
+  "name": "LOST WORLD: THE LAST EXPLORER",
+  "description": "A realistic 3D open-world adventure, survival, and treasure-hunting game across five ancient realms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
